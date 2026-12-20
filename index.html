@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>AI Party v8.2.6</title>
+<title>AI Party v8.2.9</title>
 <style>
   :root {
     --bg-app: #0f253f;
@@ -158,7 +158,7 @@
   <div id="backdrop" class="backdrop"></div>
   <aside id="drawer" class="drawer">
     <div class="drawer-head">
-      <span>AI Party v8.2.6</span>
+      <span>AI Party v8.2.9</span>
       <span id="syncBadge" class="badge">ローカル</span>
     </div>
     <div class="section-label">トーク（タップで切替）</div>
@@ -211,15 +211,16 @@
   const KEY_ENDPOINT = 'ai_party_v81_gas_url';
   const KEY_TOKEN = 'ai_party_v81_gas_token';
   const KEY_PROMISES = 'ai_party_v81_promises';
+  const KEY_X_TOPICS_DATE = 'ai_party_v82_x_topics_date';
 
   const DEFAULT_MEMBERS = [
     { id: 'all', name: '全員（グループ）', short: '全', avatarSrc: '', affinity: null, openPromises: 0,
       messages: [{ id: 'g1', side: 'other', speakerId: 'aciera', text: '左の「＜」からトーク相手を切り替えられるよ！グループならみんなで掛け合いするよ！', time: '午前8:15' }] },
-    { id: 'aciera', name: 'aciera（フレン・E・ルスタリオ）', short: 'フ', avatarSrc: '1000015616.jpg', affinity: 1, openPromises: 0,
+    { id: 'aciera', name: 'aciera（フレン・E・ルスタリオ）', short: 'フ', avatarSrc: '1000015616.jpg', affinity: 10, openPromises: 0,
       messages: [{ id: '1', side: 'other', speakerId: 'aciera', text: 'こんルスタリオー！FF11落ちててもこっちで呼んでね！', time: '午前8:15' }] },
-    { id: 'Petrostar', name: 'Petrostar（星川サラ）', short: 'サ', avatarSrc: '1000015617.jpg', affinity: 1, openPromises: 0,
+    { id: 'Petrostar', name: 'Petrostar（星川サラ）', short: 'サ', avatarSrc: '1000015617.jpg', affinity: 10, openPromises: 0,
       messages: [{ id: '2', side: 'other', speakerId: 'Petrostar', text: 'こんサラ〜！いつでも話しかけてよねっ！', time: '午前8:15' }] },
-    { id: 'brunella', name: 'brunella（健屋花那）', short: '健', avatarSrc: '1000015615.jpg', affinity: 1, openPromises: 0,
+    { id: 'brunella', name: 'brunella（健屋花那）', short: '健', avatarSrc: '1000015615.jpg', affinity: 10, openPromises: 0,
       messages: [{ id: '3', side: 'other', speakerId: 'brunella', text: 'お疲れ様です。体調と約束の管理、いつでも相談してくださいね。', time: '午前8:15' }] }
   ];
 
@@ -249,6 +250,25 @@
   const sendEl = document.getElementById('btnSend');
 
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  function appendTextWithLinks(container, text) {
+    const urlRegex = /(https?:\/\/[^\s]+)/g;
+    const parts = String(text || '').split(urlRegex);
+    parts.forEach(part => {
+      if (/^https?:\/\//.test(part)) {
+        const a = document.createElement('a');
+        a.href = part;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = part;
+        a.style.color = '#93c5fd';
+        a.style.textDecoration = 'underline';
+        container.appendChild(a);
+      } else if (part) {
+        container.appendChild(document.createTextNode(part));
+      }
+    });
+  }
+
   const saveState = () => {
     localStorage.setItem(KEY_STATE, JSON.stringify(state));
     localStorage.setItem(KEY_PROMISES, JSON.stringify(syncedPromises));
@@ -370,7 +390,7 @@
         col.appendChild(sn);
       }
       const bw = document.createElement('div'); bw.className = 'bubble-wrap';
-      const b = document.createElement('div'); b.className = 'bubble'; b.textContent = msg.text;
+      const b = document.createElement('div'); b.className = 'bubble'; appendTextWithLinks(b, msg.text);
       const meta = document.createElement('div'); meta.className = 'meta';
       const readSpan = (msg.side === 'self' && msg.read !== false) ? '<span>既読</span>' : '';
       meta.innerHTML = `${readSpan}<span>${msg.time}</span>`;
@@ -488,6 +508,18 @@
     } catch (e) { alert('同期に失敗しました: ' + e.message); }
   }
 
+  async function refreshXTopicsOnceDaily() {
+    if (!gasUrl) return;
+    const today = new Date().toLocaleDateString('sv-SE');
+    if (localStorage.getItem(KEY_X_TOPICS_DATE) === today) return;
+    try {
+      const res = await postGas({ action: 'refresh_x_topics' });
+      if (res && res.ok) {
+        localStorage.setItem(KEY_X_TOPICS_DATE, today);
+      }
+    } catch (_) {}
+  }
+
   async function triggerProactiveGreeting() {
     if (!gasUrl) return;
     try {
@@ -519,7 +551,7 @@
   document.getElementById('btnResetAff').onclick = async () => {
     if (!confirm('好感度を初期値にリセットしますか？')) return;
     if (!gasUrl) {
-      applyAffinityObj({ aciera: 1, Petrostar: 1, brunella: 1 });
+      applyAffinityObj({ aciera: 10, Petrostar: 10, brunella: 10 });
       saveState(); render(); return;
     }
     try {
@@ -550,7 +582,10 @@
 
   render();
   // 起動直後にGAS連携済みなら1回だけ先制メッセージを取得
-  setTimeout(triggerProactiveGreeting, 1200);
+  setTimeout(async () => {
+    await refreshXTopicsOnceDaily();
+    triggerProactiveGreeting();
+  }, 1200);
 })();
 </script>
 </body>
