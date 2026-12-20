@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>AI Party v8.2</title>
+<title>AI Party v8.2.6</title>
 <style>
   :root {
     --bg-app: #0f253f;
@@ -158,7 +158,7 @@
   <div id="backdrop" class="backdrop"></div>
   <aside id="drawer" class="drawer">
     <div class="drawer-head">
-      <span>AI Party v8.2</span>
+      <span>AI Party v8.2.6</span>
       <span id="syncBadge" class="badge">ローカル</span>
     </div>
     <div class="section-label">トーク（タップで切替）</div>
@@ -440,7 +440,12 @@
     if (gasUrl) {
       showTyping(cur.id === 'all' ? 'aciera' : cur.id);
       try {
-        const data = await postGas({ action: 'ai_reply', memberId: cur.id, message: text });
+        const recentHistory = cur.messages.slice(-10).map(m => ({
+          side: m.side,
+          speakerId: m.side === 'self' ? 'user' : (m.speakerId || cur.id),
+          text: m.text
+        }));
+        const data = await postGas({ action: 'ai_reply', memberId: cur.id, message: text, recentHistory });
         removeTyping();
         if (data && data.ok) {
           applyAffinityObj(data.affinity);
