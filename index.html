@@ -215,11 +215,11 @@
   const DEFAULT_MEMBERS = [
     { id: 'all', name: '全員（グループ）', short: '全', avatarSrc: '', affinity: null, openPromises: 0,
       messages: [{ id: 'g1', side: 'other', speakerId: 'aciera', text: '左の「＜」からトーク相手を切り替えられるよ！グループならみんなで掛け合いするよ！', time: '午前8:15' }] },
-    { id: 'aciera', name: 'aciera（フレン・E・ルスタリオ）', short: 'フ', avatarSrc: '1000015616.jpg', affinity: 60, openPromises: 0,
+    { id: 'aciera', name: 'aciera（フレン・E・ルスタリオ）', short: 'フ', avatarSrc: '1000015616.jpg', affinity: 1, openPromises: 0,
       messages: [{ id: '1', side: 'other', speakerId: 'aciera', text: 'こんルスタリオー！FF11落ちててもこっちで呼んでね！', time: '午前8:15' }] },
-    { id: 'Petrostar', name: 'Petrostar（星川サラ）', short: 'サ', avatarSrc: '1000015617.jpg', affinity: 55, openPromises: 0,
+    { id: 'Petrostar', name: 'Petrostar（星川サラ）', short: 'サ', avatarSrc: '1000015617.jpg', affinity: 1, openPromises: 0,
       messages: [{ id: '2', side: 'other', speakerId: 'Petrostar', text: 'こんサラ〜！いつでも話しかけてよねっ！', time: '午前8:15' }] },
-    { id: 'brunella', name: 'brunella（健屋花那）', short: '健', avatarSrc: '1000015615.jpg', affinity: 55, openPromises: 0,
+    { id: 'brunella', name: 'brunella（健屋花那）', short: '健', avatarSrc: '1000015615.jpg', affinity: 1, openPromises: 0,
       messages: [{ id: '3', side: 'other', speakerId: 'brunella', text: 'お疲れ様です。体調と約束の管理、いつでも相談してくださいね。', time: '午前8:15' }] }
   ];
 
@@ -519,7 +519,7 @@
   document.getElementById('btnResetAff').onclick = async () => {
     if (!confirm('好感度を初期値にリセットしますか？')) return;
     if (!gasUrl) {
-      applyAffinityObj({ aciera: 60, Petrostar: 55, brunella: 55 });
+      applyAffinityObj({ aciera: 1, Petrostar: 1, brunella: 1 });
       saveState(); render(); return;
     }
     try {
