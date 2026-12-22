@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>AI Party v8.9.1</title>
+<title>AI Party v8.9.9</title>
 <style>
   :root {
     --bg-app: #0f253f; --bg-app-grad: #16365c; --bg-header: #0d1d30; --bg-drawer: #102033;
@@ -46,7 +46,7 @@
   .icon-btn { width: 38px; height: 38px; border: none; background: transparent; color: var(--text-main); border-radius: 50%; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
   .header-title-wrap { min-width: 0; flex: 1; }
   .title { font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sub { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+  .sub { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .notice-banner { display: none; padding: 6px 12px; font-size: 12px; background: #1d3557; color: #e0f2fe; border-bottom: 1px solid var(--border); }
   .notice-banner.show { display: block; }
   .debug-panel { display: none; max-height: 170px; overflow-y: auto; background: #081320; border-bottom: 1px solid #335c85; padding: 8px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: #93c5fd; white-space: pre-wrap; }
@@ -66,6 +66,17 @@
   .row.self .bubble { background: var(--bg-self); color: var(--text-self); border-top-right-radius: 4px; font-weight: 500; }
   .meta { font-size: 10px; color: #b6c8de; display: flex; flex-direction: column; line-height: 1.2; flex-shrink: 0; }
   .row.self .meta { align-items: flex-end; }
+  .typing-row { display: none; align-items: center; gap: 8px; align-self: flex-start; max-width: 90%; padding: 2px 2px; }
+  .typing-row.show { display: flex; }
+  .typing-bubble { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 16px; background: rgba(30, 45, 63, 0.92); border: 1px solid rgba(147, 197, 253, 0.25); color: #cfe4ff; font-size: 12px; }
+  .typing-dots { display: inline-flex; gap: 3px; }
+  .typing-dots span { width: 5px; height: 5px; border-radius: 50%; background: #7cc0ff; animation: typingBounce 1.1s infinite ease-in-out; }
+  .typing-dots span:nth-child(2) { animation-delay: 0.18s; }
+  .typing-dots span:nth-child(3) { animation-delay: 0.36s; }
+  @keyframes typingBounce {
+    0%, 80%, 100% { transform: translateY(0); opacity: 0.35; }
+    40% { transform: translateY(-3px); opacity: 1; }
+  }
   .composer-wrap { background: var(--bg-input); border-top: 1px solid var(--border); padding: 8px 10px 10px; }
   .composer { display: flex; gap: 8px; align-items: flex-end; }
   .pill { flex: 1; background: var(--bg-pill); border-radius: 22px; display: flex; align-items: center; padding: 0 6px 0 14px; min-height: 40px; }
@@ -80,7 +91,7 @@
 <div class="shell">
   <div id="backdrop" class="backdrop"></div>
   <aside id="drawer" class="drawer">
-    <div class="drawer-head"><span>AI Party v8.9.1</span><span id="syncBadge" class="badge">ローカル</span></div>
+    <div class="drawer-head"><span>AI Party v8.9.9</span><span id="syncBadge" class="badge">ローカル</span></div>
     <div class="section-label">トーク（タップで切替）</div>
     <ul id="memberList" class="member-list"></ul>
     <div class="section-label">約束・軽い約束</div>
@@ -130,7 +141,8 @@
 </div>
 <script>
 (() => {
-  const KEY_STATE = 'ai_party_v891_ui_state', KEY_ENDPOINT = 'ai_party_v81_gas_url', KEY_TOKEN = 'ai_party_v81_gas_token', KEY_PROMISES = 'ai_party_v81_promises';
+  const KEY_STATE = 'ai_party_v892_ui_state', KEY_ENDPOINT = 'ai_party_v81_gas_url', KEY_TOKEN = 'ai_party_v81_gas_token', KEY_PROMISES = 'ai_party_v81_promises';
+  const SHORT_NAMES = { aciera: 'フレン', Petrostar: '星川', brunella: '健屋' };
   const DEFAULT_MEMBERS = [
     { id: 'all', name: '全員（グループ）', short: '全', avatarSrc: '', affinity: null, openPromises: 0, messages: [{ id: 'g1', side: 'other', speakerId: 'aciera', text: '左の「＜」からトーク相手を切り替えられるよ！', time: '午前8:15' }] },
     { id: 'aciera', name: 'aciera（フレン・E・ルスタリオ）', short: 'フ', avatarSrc: '1000015616.jpg', affinity: 10, openPromises: 0, messages: [{ id: '1', side: 'other', speakerId: 'aciera', text: 'こんルスタリオー！いつでも話しかけてね！', time: '午前8:15' }] },
@@ -140,9 +152,10 @@
   let state = (() => { try { const s = JSON.parse(localStorage.getItem(KEY_STATE)); if (s && Array.isArray(s.members)) return s; } catch (_) {} return { activeId: 'all', members: DEFAULT_MEMBERS }; })();
   let gasUrl = localStorage.getItem(KEY_ENDPOINT) || '', gasToken = localStorage.getItem(KEY_TOKEN) || '';
   let syncedPromises = (() => { try { return JSON.parse(localStorage.getItem(KEY_PROMISES)) || []; } catch (_) { return []; } })();
-  let syncedSoftPlans = [];
-  let deltaAuditLog = [];
-  let debugLogs = [];
+  let syncedSoftPlans = [], deltaAuditLog = [], debugLogs = [];
+  let typingState = { active: false, speakers: [], startedAt: 0 };
+  let isSending = false;
+
   const drawer = document.getElementById('drawer'), backdrop = document.getElementById('backdrop'), listEl = document.getElementById('memberList'), promiseBox = document.getElementById('promiseBox'), logEl = document.getElementById('log'), titleEl = document.getElementById('headerTitle'), subEl = document.getElementById('headerSub'), badgeEl = document.getElementById('syncBadge'), noticeEl = document.getElementById('noticeBanner'), debugPanel = document.getElementById('debugPanel'), inputEl = document.getElementById('input'), sendEl = document.getElementById('btnSend');
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   const saveState = () => { localStorage.setItem(KEY_STATE, JSON.stringify(state)); localStorage.setItem(KEY_PROMISES, JSON.stringify(syncedPromises)); };
@@ -150,11 +163,7 @@
   const openDrawer = (o) => { drawer.classList.toggle('open', o); backdrop.classList.toggle('open', o); };
   const nowStr = () => { const d = new Date(), h = d.getHours(); return `${h < 12 ? '午前' : '午後'}${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`; };
   function showNotice(txt) { noticeEl.textContent = txt; noticeEl.classList.add('show'); setTimeout(() => noticeEl.classList.remove('show'), 4500); }
-  function pushDebug(obj) {
-    debugLogs.unshift(`[${new Date().toLocaleTimeString()}] ${typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2)}`);
-    debugLogs = debugLogs.slice(0, 12);
-    debugPanel.textContent = debugLogs.join('\n---\n');
-  }
+  function pushDebug(obj) { debugLogs.unshift(`[${new Date().toLocaleTimeString()}] ${typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2)}`); debugLogs = debugLogs.slice(0, 12); debugPanel.textContent = debugLogs.join('\n---\n'); }
   function applyAffinityObj(aff) { if (!aff) return; state.members.forEach(m => { if (typeof aff[m.id] === 'number') m.affinity = aff[m.id]; }); }
   function makeAvatar(member, cls) {
     const el = document.createElement('div'); el.className = cls;
@@ -162,13 +171,37 @@
     else el.textContent = member ? member.short : 'AI';
     return el;
   }
+  function setTyping(active, speakers, keepStart) {
+    typingState.active = Boolean(active);
+    typingState.speakers = Array.isArray(speakers) && speakers.length ? speakers : ['aciera'];
+    if (active && (!keepStart || !typingState.startedAt)) typingState.startedAt = Date.now();
+    if (!active) typingState.startedAt = 0;
+    render();
+  }
+  function buildTypingRow() {
+    const row = document.createElement('div');
+    row.className = 'typing-row' + (typingState.active ? ' show' : '');
+    const leadId = typingState.speakers[0] || 'aciera';
+    const leadMember = findMember(leadId);
+    row.appendChild(makeAvatar(leadMember, 'msg-avatar'));
+    const bubble = document.createElement('div');
+    bubble.className = 'typing-bubble';
+    const labels = typingState.speakers.map(id => SHORT_NAMES[id] || id).join('・');
+    const sec = typingState.startedAt ? Math.floor((Date.now() - typingState.startedAt) / 1000) : 0;
+    const txt = document.createElement('span');
+    txt.textContent = `${labels} が入力中${sec >= 2 ? `（${sec}秒）` : ''}`;
+    const dots = document.createElement('span');
+    dots.className = 'typing-dots';
+    dots.innerHTML = '<span></span><span></span><span></span>';
+    bubble.appendChild(txt);
+    bubble.appendChild(dots);
+    row.appendChild(bubble);
+    return row;
+  }
   function renderPromises() {
     const openList = syncedPromises.filter(p => p.status === 'open' && !p.excused);
     promiseBox.innerHTML = '';
-    if (!openList.length && !syncedSoftPlans.length) {
-      promiseBox.innerHTML = '<div class="member-sub" style="padding:4px 2px;">未完了の約束・軽い約束はありません</div>';
-      return;
-    }
+    if (!openList.length && !syncedSoftPlans.length) { promiseBox.innerHTML = '<div class="member-sub" style="padding:4px 2px;">未完了の約束・軽い約束はありません</div>'; return; }
     openList.slice().reverse().slice(0, 8).forEach(p => {
       const div = document.createElement('div'); div.className = 'promise-item';
       const txt = document.createElement('div'); txt.textContent = `[約束:${p.memberId}] ${p.summary || p.text || ''}`;
@@ -177,11 +210,7 @@
       const bExc = document.createElement('button'); bExc.className = 'p-btn'; bExc.textContent = '免除'; bExc.onclick = () => resolvePromise(p.id, 'open', true);
       acts.appendChild(bDone); acts.appendChild(bExc); div.appendChild(txt); div.appendChild(acts); promiseBox.appendChild(div);
     });
-    syncedSoftPlans.slice(-6).forEach(s => {
-      const div = document.createElement('div'); div.className = 'soft-item';
-      div.textContent = `[軽い約束:${s.memberId}] ${s.note}`;
-      promiseBox.appendChild(div);
-    });
+    syncedSoftPlans.slice(-6).forEach(s => { const div = document.createElement('div'); div.className = 'soft-item'; div.textContent = `[軽い約束:${s.memberId}] ${s.note}`; promiseBox.appendChild(div); });
   }
   function render() {
     badgeEl.textContent = gasUrl ? 'GAS連携' : 'ローカル'; listEl.innerHTML = '';
@@ -195,7 +224,12 @@
     });
     const cur = activeMember(); titleEl.textContent = cur.name;
     const openCnt = syncedPromises.filter(p => p.status === 'open' && !p.excused).length;
-    subEl.textContent = cur.affinity === null ? `未完了の約束 ${openCnt}件` : `好感度 ${cur.affinity} · 未完了の約束 ${openCnt}件`;
+    if (typingState.active) {
+      const labels = typingState.speakers.map(id => SHORT_NAMES[id] || id).join('・');
+      subEl.textContent = `${labels} が入力中…`;
+    } else {
+      subEl.textContent = cur.affinity === null ? `未完了の約束 ${openCnt}件` : `好感度 ${cur.affinity} · 未完了の約束 ${openCnt}件`;
+    }
     logEl.innerHTML = '';
     cur.messages.forEach(msg => {
       const row = document.createElement('div'); row.className = 'row ' + msg.side; const speaker = findMember(msg.speakerId || cur.id);
@@ -206,50 +240,59 @@
       const meta = document.createElement('div'); meta.className = 'meta'; meta.innerHTML = `${(msg.side === 'self' && msg.read !== false) ? '<span>既読</span>' : ''}<span>${msg.time}</span>`;
       bw.appendChild(b); bw.appendChild(meta); col.appendChild(bw); row.appendChild(col); logEl.appendChild(row);
     });
+    if (typingState.active) logEl.appendChild(buildTypingRow());
     logEl.scrollTop = logEl.scrollHeight; renderPromises();
   }
+  setInterval(() => { if (typingState.active) render(); }, 1000);
   async function postGas(payload) { const res = await fetch(gasUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ token: gasToken }, payload)) }); return await res.json(); }
-  async function resolvePromise(id, status, excused) {
-    if (!gasUrl) return;
-    const json = await postGas({ action: 'resolve_promise', id, status, excused });
-    if (json && json.ok && Array.isArray(json.promises)) { syncedPromises = json.promises; saveState(); render(); }
-  }
+  async function resolvePromise(id, status, excused) { if (!gasUrl) return; const json = await postGas({ action: 'resolve_promise', id, status, excused }); if (json && json.ok && Array.isArray(json.promises)) { syncedPromises = json.promises; saveState(); render(); } }
   async function runDebugCheck() {
     if (!gasUrl) { debugPanel.classList.add('open'); pushDebug('ERROR: GAS WebアプリURL未設定'); return; }
-    try {
-      const qs = new URLSearchParams({ action: 'debug_check' }); if (gasToken) qs.set('token', gasToken);
-      const res = await fetch(`${gasUrl}?${qs.toString()}`); const json = await res.json();
-      debugPanel.classList.add('open'); pushDebug({ type: 'debug_check', result: json });
-      showNotice(json && json.ok ? 'デバッグ診断: 異常なし' : `デバッグ診断: 要確認 ${(json.issues || []).length}件`);
-    } catch (e) { debugPanel.classList.add('open'); pushDebug('debug_check 失敗: ' + e.message); }
+    try { const qs = new URLSearchParams({ action: 'debug_check' }); if (gasToken) qs.set('token', gasToken); const res = await fetch(`${gasUrl}?${qs.toString()}`); const json = await res.json(); debugPanel.classList.add('open'); pushDebug({ type: 'debug_check', result: json }); showNotice(json && json.ok ? 'デバッグ診断: 異常なし' : `デバッグ診断: 要確認 ${(json.issues || []).length}件`); }
+    catch (e) { debugPanel.classList.add('open'); pushDebug('debug_check 失敗: ' + e.message); }
   }
   async function send() {
-    const text = inputEl.value.trim(); if (!text) return;
+    const text = inputEl.value.trim(); if (!text || isSending) return;
+    isSending = true;
     const cur = activeMember(), selfMsg = { id: String(Date.now()), side: 'self', text, time: nowStr(), read: false };
-    cur.messages.push(selfMsg); inputEl.value = ''; sendEl.disabled = true; saveState(); render();
-    if (!gasUrl) return;
+    cur.messages.push(selfMsg); inputEl.value = ''; sendEl.disabled = true; saveState();
+    const optimisticSpeakers = cur.id === 'all' ? ['aciera', 'Petrostar', 'brunella'] : [cur.id];
+    if (gasUrl) setTyping(true, optimisticSpeakers, false);
+    else render();
+    if (!gasUrl) { isSending = false; return; }
+    const clientT0 = Date.now();
     try {
       const recentHistory = cur.messages.slice(-10).map(m => ({ side: m.side, speakerId: m.side === 'self' ? 'user' : (m.speakerId || cur.id), text: m.text }));
       const data = await postGas({ action: 'ai_reply', memberId: cur.id, message: text, recentHistory });
       selfMsg.read = true;
       if (data && data.ok) {
+        const dt = Object.assign({ clientElapsedMs: Date.now() - clientT0 }, data.debugTrace || {});
+        const actualSpeakers = Array.isArray(dt.selectedSpeakers) && dt.selectedSpeakers.length ? dt.selectedSpeakers : optimisticSpeakers;
+        setTyping(true, actualSpeakers, true);
         applyAffinityObj(data.affinity);
         if (Array.isArray(data.softPlans)) syncedSoftPlans = data.softPlans;
         if (data.newPromise) { syncedPromises.push(data.newPromise); showNotice(`新しい約束を追加: ${data.newPromise.summary}`); }
-        if (data.newSoftPlan) { showNotice(`軽い約束を追加: ${data.newSoftPlan.note}`); }
-        if (data.debugTrace) pushDebug(data.debugTrace);
+        if (data.newSoftPlan) showNotice(`軽い約束を追加: ${data.newSoftPlan.note}`);
+        pushDebug(dt);
         deltaAuditLog.push({ ts: new Date().toISOString(), memberId: cur.id, reason: data.deltaReason, refusalTier: data.refusalTier, filteredPromiseReason: data.filteredPromiseReason });
-        const bubbles = Array.isArray(data.bubbles) && data.bubbles.length ? data.bubbles : [{ speakerId: cur.id, text: '…', delayMs: 700 }];
+        const bubbles = Array.isArray(data.bubbles) && data.bubbles.length ? data.bubbles : [{ speakerId: cur.id, text: '…', delayMs: 250 }];
         for (let i = 0; i < bubbles.length; i++) {
-          await sleep(Math.max(300, Math.min(1800, Number(bubbles[i].delayMs) || 700)));
+          await sleep(Math.max(120, Math.min(600, Number(bubbles[i].delayMs) || 300)));
           cur.messages.push({ id: String(Date.now() + i), side: 'other', speakerId: bubbles[i].speakerId || cur.id, text: bubbles[i].text, time: nowStr() });
+          render();
         }
-        saveState(); render();
+        saveState();
       }
     } catch (e) {
-      selfMsg.read = true; pushDebug('ai_reply 失敗: ' + e.message);
+      selfMsg.read = true;
+      pushDebug('ai_reply 失敗: ' + e.message);
       cur.messages.push({ id: String(Date.now() + 1), side: 'other', speakerId: cur.id === 'all' ? 'aciera' : cur.id, text: `（オフライン保存）『${text}』をローカルに記録しました。`, time: nowStr() });
-      saveState(); render();
+      saveState();
+    } finally {
+      isSending = false;
+      setTyping(false, [], false);
+      inputEl.disabled = false;
+      sendEl.disabled = inputEl.value.trim().length === 0;
     }
   }
   async function syncAll() {
@@ -270,7 +313,7 @@
   document.getElementById('btnDrawer').onclick = () => openDrawer(true); backdrop.onclick = () => openDrawer(false);
   document.getElementById('btnToggleDebug').onclick = () => debugPanel.classList.toggle('open');
   document.getElementById('btnDebugCheck').onclick = () => { openDrawer(false); runDebugCheck(); };
-  inputEl.oninput = () => { sendEl.disabled = inputEl.value.trim().length === 0; };
+  inputEl.oninput = () => { sendEl.disabled = isSending || inputEl.value.trim().length === 0; };
   inputEl.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
   sendEl.onclick = send;
   document.getElementById('btnHeaderSync').onclick = syncAll; document.getElementById('btnSyncNow').onclick = syncAll;
@@ -278,7 +321,7 @@
   document.getElementById('btnSetPulse').onclick = async () => { if (!gasUrl) return; const m = prompt('対象 (aciera/Petrostar/brunella)', 'Petrostar'); if (!m) return; const b = prompt('レンジ (hype/steady/cozy)', 'steady'); const t = prompt('傾向 (up/flat/down)', 'flat'); await postGas({ action: 'set_stream_pulse', memberId: m, viewerBand: b, trend: t }); showNotice('同接レンジを更新しました。'); };
   document.getElementById('btnUndoAff').onclick = async () => { if (!gasUrl) return; const j = await postGas({ action: 'undo_affinity' }); if (j && j.ok) { applyAffinityObj(j.affinity); saveState(); render(); } };
   document.getElementById('btnResetAff').onclick = async () => { if (!gasUrl || !confirm('リセットしますか？')) return; const j = await postGas({ action: 'reset_affinity' }); if (j && j.ok) { applyAffinityObj(j.affinity); saveState(); render(); } };
-  document.querySelectorAll('.quick-btn').forEach(btn => { btn.onclick = () => { inputEl.value = btn.getAttribute('data-quick') || ''; sendEl.disabled = inputEl.value.trim().length === 0; inputEl.focus(); }; });
+  document.querySelectorAll('.quick-btn').forEach(btn => { btn.onclick = () => { inputEl.value = btn.getAttribute('data-quick') || ''; sendEl.disabled = isSending || inputEl.value.trim().length === 0; inputEl.focus(); }; });
   document.getElementById('btnSetEndpoint').onclick = () => { const next = prompt('GAS WebアプリURL', gasUrl); if (next !== null) { gasUrl = next.trim(); localStorage.setItem(KEY_ENDPOINT, gasUrl); render(); } };
   document.getElementById('btnSetToken').onclick = () => { const next = prompt('SHARED_TOKEN', gasToken); if (next !== null) { gasToken = next.trim(); localStorage.setItem(KEY_TOKEN, gasToken); } };
   document.getElementById('btnExport').onclick = () => { const blob = new Blob([JSON.stringify({ state, promises: syncedPromises, softPlans: syncedSoftPlans, deltaAuditLog, debugLogs }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ai_party_state.json'; a.click(); };
